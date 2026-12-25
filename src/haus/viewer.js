@@ -774,6 +774,7 @@ export async function mountViewer(host, opts) {
       glass: new THREE.MeshStandardMaterial({ color: M.glass, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
       shutter: mat(0xffffff, { map: louvreTexture(M.shutter) }), terrain: CONTEXT ? new THREE.MeshStandardMaterial({ color: 0xffffff, map: terrainTexture(), roughness: 1, side: THREE.DoubleSide }) : mat(M.terrain, { side: THREE.FrontSide }), chimney: mat(M.chimney),
       glassRoof: new THREE.MeshStandardMaterial({ color: 0x3c4c58, roughness: 0.2, metalness: 0.2 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0x3f4346, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide }),   // sheet metal roofs (Blech, anthracite)
     };
     // interior doors (leaves, linings, casings): D.materials.door gives them a wood veneer in that colour; white lacquer without it
     mats.door = M.door ? mat(0xffffff, { map: doorGrainTexture(M.door), roughness: 0.6 }) : mat(0xf4f2ee, { roughness: 0.5 });
@@ -977,7 +978,10 @@ export async function mountViewer(host, opts) {
     // slabs
     for (const s of D.slabs) {
       const g = s.ceiling ? groups.ceiling : groups[s.level];
-      const geo = prismGeometry(s.outline, s.holes, () => s.top, s.thickness);
+      // s.slope {from:[x,z], to:[x,z], drop}: sloped top (mono-pitch roofs, tilted PV fields); top falls by drop from 'from' to 'to', constant beyond
+      const sl = s.slope, sv = sl && [sl.to[0] - sl.from[0], sl.to[1] - sl.from[1]], sL2 = sv && (sv[0] ** 2 + sv[1] ** 2 || 1);
+      const topAt = sl ? (x, z) => s.top - sl.drop * Math.max(0, Math.min(1, ((x - sl.from[0]) * sv[0] + (z - sl.from[1]) * sv[1]) / sL2)) : () => s.top;
+      const geo = prismGeometry(s.outline, s.holes, topAt, s.thickness);
       const m = new THREE.Mesh(geo, s.material ? mats[s.material] : mats.slab);
       m.castShadow = m.receiveShadow = true; m.userData = { kind: 'slab', data: s };
       g.add(m); pickables.push(m); addEdges(m, g);
